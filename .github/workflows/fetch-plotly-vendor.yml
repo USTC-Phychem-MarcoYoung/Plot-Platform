@@ -1,0 +1,21 @@
+name: fetch-plotly-vendor
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download plotly 2.35.2
+        run: |
+          mkdir -p vendor
+          curl -fsSL --retry 3 -o vendor/plotly-2.35.2.min.js https://cdn.plot.ly/plotly-2.35.2.min.js
+          ls -l vendor/plotly-2.35.2.min.js
+      - name: Commit vendor file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/plotly-2.35.2.min.js
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "vendor: 加入 plotly 2.35.2（CI 自 cdn.plot.ly 拉取）" && git push; fi
