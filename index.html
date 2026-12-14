@@ -4,385 +4,855 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scientific Plot Studio</title>
+    <title>Young Plot Platform</title>
 
-    <link rel="stylesheet" href="/Plot-Platform/style.css?v=202506">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23253f5f'/%3E%3Cpath d='M20 78 L44 40 L60 58 L80 24' fill='none' stroke='%23fff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='80' cy='24' r='6' fill='%23b24a3b'/%3E%3C/svg%3E">
 
-    <!-- Plotly 绘图库 -->
-    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <link rel="stylesheet" href="style.css?v=20251118c">
 
-    <!-- SheetJS：读取 Excel -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <!-- 本地依赖：完全离线 -->
+    <script src="vendor/plotly-2.35.2.min.js"></script>
+    <script src="vendor/xlsx.full.min.js"></script>
 </head>
 
 <body>
 
+<!-- ============ 顶栏 ============ -->
 <header class="site-header">
     <div class="header-inner">
         <div class="brand">
             <h1>Young Plot Platform</h1>
-            <p>Dynamic computational plot platform</p>
+            <p>科研绘图工作台</p>
         </div>
+
+        <div class="header-status" id="headerStatus">未加载数据</div>
     </div>
 </header>
 
 
-<main class="app-layout">
+<!-- ============ 工具栏 ============ -->
+<nav class="top-toolbar" aria-label="工具栏">
 
-    <section class="control-panel">
+    <div class="toolbar-group">
+        <button type="button" class="tool-btn primary" id="toolImportBtn" title="导入数据 (Ctrl+O)">导入</button>
+        <button type="button" class="tool-btn" id="toolNewBtn" title="新建 / 清空">新建</button>
+        <button type="button" class="tool-btn" id="toolTplSaveBtn" title="把当前全部绘图设置保存为模板 (.json)">存模板</button>
+        <button type="button" class="tool-btn" id="toolTplLoadBtn" title="从模板 (.json) 恢复绘图设置">读模板</button>
+        <input type="file" id="tplFile" accept=".json" hidden>
+    </div>
 
-        <div class="settings-grid">
+    <span class="toolbar-divider"></span>
 
-            <!-- =========================
-                 1. 数据输入
-            ========================== -->
-            <section class="panel-block">
-                <h2>1. 数据输入</h2>
+    <div class="toolbar-group">
+        <button type="button" class="tool-btn" id="toolUndoBtn" title="撤销 (Ctrl+Z)" disabled>撤销</button>
+        <button type="button" class="tool-btn" id="toolRedoBtn" title="重做 (Ctrl+Y)" disabled>重做</button>
+    </div>
 
-                <div class="form-group">
-                    <label for="dataFile">上传数据文件</label>
-                    <input
-                        type="file"
-                        id="dataFile"
-                        accept=".csv,.txt,.dat,.tsv,.xls,.xlsx"
-                    >
+    <span class="toolbar-divider"></span>
 
-                    <p class="hint">
-                        支持 CSV、TXT、DAT、TSV、XLS、XLSX等文件格式，第一行可作为表头。
-                    </p>
+    <div class="toolbar-group">
+        <button type="button" class="tool-btn" id="toolDrawBtn" title="绘制 / 更新 (Ctrl+Enter)">绘制</button>
+    </div>
+
+    <span class="toolbar-divider"></span>
+
+    <div class="toolbar-group toolbar-grow">
+        <label class="tool-label" for="journalSize">期刊尺寸</label>
+        <select id="journalSize" class="tool-select">
+            <option value="custom">自定义</option>
+            <option value="single">单栏 85mm</option>
+            <option value="double">双栏 170mm</option>
+            <option value="slide">幻灯片 16:9</option>
+            <option value="square">正方形</option>
+        </select>
+    </div>
+
+    <span class="toolbar-divider"></span>
+
+    <div class="toolbar-group">
+        <span class="tool-label">导出</span>
+        <button type="button" class="tool-btn ghost" id="toolPngBtn" title="导出 PNG">PNG</button>
+        <button type="button" class="tool-btn ghost" id="toolSvgBtn" title="导出 SVG">SVG</button>
+        <button type="button" class="tool-btn ghost" id="toolHtmlBtn" title="导出 HTML">HTML</button>
+    </div>
+
+</nav>
+
+
+<!-- ============ 工作台 ============ -->
+<main class="workbench" id="workbench">
+
+    <!-- 左：图型导航 -->
+    <nav class="type-rail" id="typeRail" aria-label="绘图类型">
+
+        <div class="rail-group">基础绘图</div>
+
+        <button type="button" class="rail-item active" data-mode="xy">
+            <span class="rail-ico">╱</span><span>二维图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="func">
+            <span class="rail-ico">ƒ</span><span>函数图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="multi">
+            <span class="rail-ico">≣</span><span>多 Y 轴</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="dual">
+            <span class="rail-ico">⇋</span><span>双 Y 轴</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="fit">
+            <span class="rail-ico">∿</span><span>拟合图</span>
+        </button>
+
+        <div class="rail-group">统计分布</div>
+
+        <button type="button" class="rail-item" data-mode="stat">
+            <span class="rail-ico">▥</span><span>统计图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="density">
+            <span class="rail-ico">◍</span><span>密度图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="polar">
+            <span class="rail-ico">◐</span><span>极坐标</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="pie">
+            <span class="rail-ico">◕</span><span>饼图</span>
+        </button>
+
+        <div class="rail-group">场与矩阵</div>
+
+        <button type="button" class="rail-item" data-mode="heatmap">
+            <span class="rail-ico">◫</span><span>热力图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="contour">
+            <span class="rail-ico">◎</span><span>等高线</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="quiver">
+            <span class="rail-ico">➤</span><span>矢量场</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="clust">
+            <span class="rail-ico">⧉</span><span>聚类热图</span>
+        </button>
+
+        <div class="rail-group">三维与组合</div>
+
+        <button type="button" class="rail-item" data-mode="plot3d">
+            <span class="rail-ico">◈</span><span>三维图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="subplot">
+            <span class="rail-ico">⊞</span><span>多子图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="ternary">
+            <span class="rail-ico">△</span><span>三元图</span>
+        </button>
+        <button type="button" class="rail-item" data-mode="parcoords">
+            <span class="rail-ico">⋮</span><span>平行坐标</span>
+        </button>
+
+    </nav>
+
+
+    <!-- 中：画布 + 数据条 -->
+    <section class="canvas-area">
+
+        <div class="plot-window">
+            <div class="plot-titlebar">
+                <span class="win-ico">▦</span>
+                <span class="win-title" id="plotWinTitle">Graph1 — 未命名</span>
+                <span class="win-meta" id="plotWinMeta"></span>
+                <span class="win-actions">
+                    <button type="button" class="win-btn" id="toolResetBtn" title="复位：拖动=平移图形，Shift+拖动=移动绘图区，拖标题文字=移动标题">⤾ 复位</button>
+                    <button type="button" class="win-btn" id="toolSettingsBtn" title="专注模式：收起左右两栏">⛶ 专注</button>
+                </span>
+            </div>
+
+            <div class="graph-tabs" id="graphTabs" role="tablist" aria-label="图形"></div>
+
+            <div class="plot-window-body">
+                <div id="plot"></div>
+            </div>
+        </div>
+
+        <section class="data-dock" id="dataDock">
+            <button type="button" class="dock-head" id="dockToggle" aria-expanded="false">
+                <span class="win-ico">▤</span>
+                <span class="dock-title">数据工作簿</span>
+                <span class="dock-summary" id="dockSummary">未加载</span>
+                <span class="dock-arrow">展开</span>
+            </button>
+
+            <div class="dock-body collapsed" id="dockBody">
+                <div class="dock-grid">
+
+                    <section class="panel-block">
+                        <div class="form-group" id="sheetGroup" hidden>
+                            <label for="sheetSelect">工作表</label>
+                            <select id="sheetSelect"></select>
+                            <p class="hint">该 Excel 含多个工作表，切换即在当前图形中载入。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dataFile">上传数据文件</label>
+                            <input type="file" id="dataFile"
+                                   accept=".csv,.txt,.dat,.tsv,.xls,.xlsx">
+                            <p class="hint">CSV / TXT / DAT / TSV / XLS / XLSX，第一行为表头。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="manualData">或手动粘贴</label>
+                            <textarea id="manualData" placeholder="例如：&#10;x,y1,y2&#10;1,2,3"></textarea>
+                            <button type="button" class="btn full" id="parseManualBtn">解析粘贴数据</button>
+                        </div>
+
+                        <div class="status" id="statusBox">
+                            请上传数据文件，或粘贴数据后解析。
+                        </div>
+                    </section>
+
+                    <section class="panel-block">
+                        <div class="table-wrap">
+                            <table id="previewTable"></table>
+                        </div>
+                    </section>
+
                 </div>
+            </div>
+        </section>
 
-                <div class="form-group">
-                    <label for="manualData">或手动粘贴数据</label>
+    </section>
 
-                    <textarea
-                        id="manualData"
-                        placeholder="例如：&#10;x,y,z2&#10;1,2,3"
-                    ></textarea>
 
-                    <button type="button" class="btn full" id="parseManualBtn">
-                        解析粘贴数据
-                    </button>
-                </div>
+    <!-- 可拖动分隔条：调整属性栏宽度 -->
+    <div class="splitter" id="splitter" title="拖动调整属性栏宽度，双击复位"></div>
 
-                <div class="status" id="statusBox">
-                    请上传数据文件，或粘贴数据后点击“解析粘贴数据”。
+
+    <!-- 右：属性检查器 -->
+    <aside class="inspector" id="inspector">
+
+        <div class="inspector-head">属性</div>
+
+        <div class="inspector-body">
+
+            <!-- 当前图型参数 -->
+            <section class="inspector-block" id="plotParams">
+                <div class="mode-panels">
+
+                    <!-- ========== 二维图 ========== -->
+                    <div class="mode-panel active" id="mode-xy">
+                        <div class="form-group">
+                            <label for="xyType">绘制方式</label>
+                            <select id="xyType">
+                                <option value="lines">曲线</option>
+                                <option value="markers">散点</option>
+                                <option value="lines+markers">曲线 + 散点</option>
+                                <option value="bar">柱状</option>
+                                <option value="area">面积填充</option>
+                                <option value="step">阶梯</option>
+                                <option value="spline">平滑曲线</option>
+                                <option value="bubble">气泡</option>
+                                <option value="errorbar">误差棒</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="xyBarMode">柱状模式</label>
+                            <select id="xyBarMode">
+                                <option value="group">分组</option>
+                                <option value="stack">堆叠</option>
+                                <option value="overlay">重叠</option>
+                                <option value="relative">相对堆叠</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="xyErrCol">误差列（±）</label>
+                            <select id="xyErrCol"></select>
+                            <p class="hint">用于误差棒 / 误差带；选「无」则不画误差。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="xyBubbleCol">气泡大小列</label>
+                            <select id="xyBubbleCol"></select>
+                            <p class="hint">仅「气泡」方式使用，缺省按最后一列。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="xyBandMode">误差带</label>
+                            <select id="xyBandMode">
+                                <option value="off">关</option>
+                                <option value="std">开（同 X 重复行，mean ± std）</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 多 Y 轴 ========== -->
+                    <div class="mode-panel" id="mode-multi">
+                        <div class="form-group">
+                            <label for="multiX">X 列</label>
+                            <select id="multiX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="multiCols">数据列（最多 4 条轴）</label>
+                            <select id="multiCols" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="multiStyle">各轴刻度</label>
+                            <select id="multiStyle">
+                                <option value="auto">自动分配左右侧</option>
+                                <option value="right">全部右侧</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 双 Y 轴 ========== -->
+                    <div class="mode-panel" id="mode-dual">
+                        <div class="form-group">
+                            <label for="dualX">X 列</label>
+                            <select id="dualX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dualLeft">左 Y 轴数据（可多选）</label>
+                            <select id="dualLeft" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dualRight">右 Y 轴数据（可多选）</label>
+                            <select id="dualRight" multiple></select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 拟合图 ========== -->
+                    <div class="mode-panel" id="mode-fit">
+                        <div class="form-group">
+                            <label for="fitX">X 列</label>
+                            <select id="fitX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="fitY">Y 列</label>
+                            <select id="fitY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="fitModel">拟合模型</label>
+                            <select id="fitModel">
+                                <option value="poly">多项式</option>
+                                <option value="linear">线性 y = a·x + b</option>
+                                <option value="exp">指数 y = a·exp(b·x) + c</option>
+                                <option value="log">对数 y = a·ln(x) + b</option>
+                                <option value="power">幂律 y = a·x^b</option>
+                                <option value="gauss">高斯 y = a·exp(-(x-μ)²/2σ²) + c</option>
+                                <option value="lorentz">洛伦兹 y = a/(1+((x-x₀)/γ)²) + c</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="fitDegree">多项式阶数</label>
+                            <select id="fitDegree">
+                                <option value="1">1 阶</option>
+                                <option value="2">2 阶</option>
+                                <option value="3">3 阶</option>
+                                <option value="4">4 阶</option>
+                                <option value="5">5 阶</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="fitResidual">残差图</label>
+                            <select id="fitResidual">
+                                <option value="off">关</option>
+                                <option value="on">开（下方附残差子图）</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 统计图 ========== -->
+                    <div class="mode-panel" id="mode-stat">
+                        <div class="form-group">
+                            <label for="statCols">数据列（可多选）</label>
+                            <select id="statCols" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="statType">统计类型</label>
+                            <select id="statType">
+                                <option value="histogram">直方图</option>
+                                <option value="box">箱线图</option>
+                                <option value="violin">小提琴图</option>
+                                <option value="ecdf">累积分布 ECDF</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="bins">分箱数</label>
+                            <input type="number" id="bins" value="30" min="5" max="200">
+                        </div>
+                    </div>
+
+                    <!-- ========== 密度图 ========== -->
+                    <div class="mode-panel" id="mode-density">
+                        <div class="form-group">
+                            <label for="densX">X 列</label>
+                            <select id="densX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="densY">Y 列</label>
+                            <select id="densY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="densType">密度表现</label>
+                            <select id="densType">
+                                <option value="hist2d">二维直方图</option>
+                                <option value="hist2dcontour">二维直方图 + 等高线</option>
+                                <option value="hexbin">六边形分箱</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="densBins">分箱数</label>
+                            <input type="number" id="densBins" value="30" min="5" max="120">
+                        </div>
+                    </div>
+
+                    <!-- ========== 热力图 ========== -->
+                    <div class="mode-panel" id="mode-heatmap">
+                        <div class="form-group">
+                            <label for="heatX">X 列</label>
+                            <select id="heatX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="heatY">Y 列</label>
+                            <select id="heatY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="heatZ">Z 列</label>
+                            <select id="heatZ"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="gridSize">网格密度</label>
+                            <input type="number" id="gridSize" value="45" min="10" max="160">
+                        </div>
+                    </div>
+
+                    <!-- ========== 等高线 ========== -->
+                    <div class="mode-panel" id="mode-contour">
+                        <div class="form-group">
+                            <label for="contourX">X 列</label>
+                            <select id="contourX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="contourY">Y 列</label>
+                            <select id="contourY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="contourZ">Z 列</label>
+                            <select id="contourZ"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="contourGridSize">网格密度</label>
+                            <input type="number" id="contourGridSize" value="45" min="10" max="160">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="contourLineWidth">线宽</label>
+                            <input type="number" id="contourLineWidth" value="1.2" min="0.2" max="6" step="0.2">
+                        </div>
+                    </div>
+
+                    <!-- ========== 三元图 ========== -->
+                    <div class="mode-panel" id="mode-ternary">
+                        <div class="form-group">
+                            <label for="ternA">组分 A 列</label>
+                            <select id="ternA"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="ternB">组分 B 列</label>
+                            <select id="ternB"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="ternC">组分 C 列</label>
+                            <select id="ternC"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="ternSize">点大小列（可选）</label>
+                            <select id="ternSize"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="ternNorm">归一化</label>
+                            <select id="ternNorm">
+                                <option value="on">开（按 A+B+C 归一）</option>
+                                <option value="off">关（假定已归一）</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 三维图 ========== -->
+                    <div class="mode-panel" id="mode-plot3d">
+                        <div class="form-group">
+                            <label for="threeX">X 列</label>
+                            <select id="threeX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="threeY">Y 列</label>
+                            <select id="threeY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="threeZ">Z 列</label>
+                            <select id="threeZ"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="threeType">三维类型</label>
+                            <select id="threeType">
+                                <option value="scatter3d">散点</option>
+                                <option value="lines3d">折线</option>
+                                <option value="surface">曲面</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="surfaceGridSize">曲面网格密度</label>
+                            <input type="number" id="surfaceGridSize" value="60" min="12" max="160" step="4">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="surfaceSmooth">平滑插值</label>
+                            <select id="surfaceSmooth">
+                                <option value="on">开</option>
+                                <option value="off">关（原始网格）</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="surfaceLighting">立体光照</label>
+                            <select id="surfaceLighting">
+                                <option value="on">开</option>
+                                <option value="off">关</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="surfaceWireframe">曲面网格线</label>
+                            <select id="surfaceWireframe">
+                                <option value="off">关</option>
+                                <option value="on">开</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="surfaceProjection">底部投影</label>
+                            <select id="surfaceProjection">
+                                <option value="off">关</option>
+                                <option value="on">开</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 多子图 ========== -->
+                    <div class="mode-panel" id="mode-subplot">
+                        <div class="form-group">
+                            <label for="subX">X 列</label>
+                            <select id="subX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="subCols">数据列（可多选）</label>
+                            <select id="subCols" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="subLayout">排布</label>
+                            <select id="subLayout">
+                                <option value="auto">自动</option>
+                                <option value="1x2">1 × 2 横向</option>
+                                <option value="2x1">2 × 1 纵向</option>
+                                <option value="2x2">2 × 2</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="subShareY">共享 Y 轴</label>
+                            <select id="subShareY">
+                                <option value="off">不共享</option>
+                                <option value="on">共享刻度范围</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 函数绘图 ========== -->
+                    <div class="mode-panel" id="mode-func">
+                        <div class="form-group">
+                            <label for="funcExpr">函数表达式 f(x)</label>
+                            <input type="text" id="funcExpr" value="sin(x)*exp(-x/8)">
+                            <p class="hint">
+                                支持 + - * / ^ ( )、sin cos tan exp ln log sqrt abs、pi、e。
+                                多条曲线用分号 ; 分隔。
+                            </p>
+                        </div>
+
+                        <div class="two-col">
+                            <div class="form-group">
+                                <label for="funcXMin">x 下限</label>
+                                <input type="number" id="funcXMin" value="-10" step="any">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="funcXMax">x 上限</label>
+                                <input type="number" id="funcXMax" value="10" step="any">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="funcSamples">采样点数</label>
+                            <input type="number" id="funcSamples" value="600" min="20" max="20000">
+                        </div>
+                    </div>
+
+                    <!-- ========== 极坐标 / 雷达 ========== -->
+                    <div class="mode-panel" id="mode-polar">
+                        <div class="form-group">
+                            <label for="polarType">表现形式</label>
+                            <select id="polarType">
+                                <option value="line">极坐标曲线 (θ, r)</option>
+                                <option value="bar">极坐标柱 (θ, r)</option>
+                                <option value="radar">雷达图（多列对比）</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="polarTheta">θ 列（角度或类别）</label>
+                            <select id="polarTheta"></select>
+                            <p class="hint">雷达图下可留空，按列名均分角度。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="polarR">r 列（可多选）</label>
+                            <select id="polarR" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="polarFill">填充</label>
+                            <select id="polarFill">
+                                <option value="off">关</option>
+                                <option value="on">开</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 饼图 ========== -->
+                    <div class="mode-panel" id="mode-pie">
+                        <div class="form-group">
+                            <label for="pieLabels">标签列</label>
+                            <select id="pieLabels"></select>
+                            <p class="hint">留空则用列名作为标签。</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="pieValues">数值列</label>
+                            <select id="pieValues"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="pieHole">环形比例</label>
+                            <input type="number" id="pieHole" value="0" min="0" max="0.9" step="0.1">
+                        </div>
+                    </div>
+
+                    <!-- ========== 平行坐标 ========== -->
+                    <div class="mode-panel" id="mode-parcoords">
+                        <div class="form-group">
+                            <label for="parcCols">维度列（可多选）</label>
+                            <select id="parcCols" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="parcColor">着色列（可选）</label>
+                            <select id="parcColor"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="parcLine">线条透明度</label>
+                            <input type="number" id="parcLine" value="0.35" min="0.05" max="1" step="0.05">
+                        </div>
+                    </div>
+
+                    <!-- ========== 矢量场 ========== -->
+                    <div class="mode-panel" id="mode-quiver">
+                        <div class="form-group">
+                            <label for="quivX">X 列</label>
+                            <select id="quivX"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="quivY">Y 列</label>
+                            <select id="quivY"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="quivU">U 分量列</label>
+                            <select id="quivU"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="quivV">V 分量列</label>
+                            <select id="quivV"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="quivScale">箭头长度系数</label>
+                            <input type="number" id="quivScale" value="1" min="0.05" max="20" step="0.05">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="quivColor">着色</label>
+                            <select id="quivColor">
+                                <option value="magnitude">按矢量大小</option>
+                                <option value="uniform">统一颜色</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ========== 聚类热图 ========== -->
+                    <div class="mode-panel" id="mode-clust">
+                        <div class="form-group">
+                            <label for="clustCols">数据列（可多选，留空=全部数值列）</label>
+                            <select id="clustCols" multiple></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="clustLinkage">连接方式</label>
+                            <select id="clustLinkage">
+                                <option value="average">平均连接</option>
+                                <option value="complete">最长距离</option>
+                                <option value="single">最短距离</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="clustNorm">标准化</label>
+                            <select id="clustNorm">
+                                <option value="row">按行 Z-score</option>
+                                <option value="col">按列 Z-score</option>
+                                <option value="none">不标准化</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="clustShowTree">显示树状图</label>
+                            <select id="clustShowTree">
+                                <option value="on">开</option>
+                                <option value="off">关</option>
+                            </select>
+                        </div>
+                    </div>
+
                 </div>
             </section>
 
 
-            <!-- =========================
-                 2. 绘图方式
-            ========================== -->
-            <section class="panel-block">
-                <h2>2. 选择绘图方式</h2>
+            <!-- 全局样式 -->
+            <section class="inspector-block">
+                <button type="button" class="group-head" data-collapse="#groupText" aria-expanded="true">
+                    标题与坐标轴 <span class="group-arrow">收起</span>
+                </button>
 
-                <div class="plot-tabs">
-                    <button class="tab active" data-mode="xy" type="button">二维图</button>
-                    <button class="tab" data-mode="dual" type="button">双 Y 轴</button>
-                    <button class="tab" data-mode="fit" type="button">拟合图</button>
-                    <button class="tab" data-mode="stat" type="button">统计图</button>
-                    <button class="tab" data-mode="heatmap" type="button">热力图</button>
-                    <button class="tab" data-mode="contour" type="button">等高线</button>
-                    <button class="tab" data-mode="plot3d" type="button">三维图</button>
-                </div>
-
-
-                <!-- 二维图 -->
-                <div class="mode-panel active" id="mode-xy">
-                    <h3>二维曲线 / 散点 / 柱状图</h3>
-
-                    <p class="hint">
-                        默认第 1 列作为 X，第 2 列到最后一列为 Y 。
-                    </p>
-
-                    <div class="form-group">
-                        <label for="xyType">图像类型</label>
-                        <select id="xyType">
-                            <option value="lines">曲线图</option>
-                            <option value="markers">散点图</option>
-                            <option value="lines+markers">曲线 + 散点</option>
-                            <option value="bar">柱状图</option>
-                        </select>
-                    </div>
-                </div>
-
-
-                <!-- 双 Y 轴 -->
-                <div class="mode-panel" id="mode-dual">
-                    <h3>双 Y 轴图</h3>
-
-                    <div class="form-group">
-                        <label for="dualX">X 列</label>
-                        <select id="dualX"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="dualLeft">左 Y 轴数据，可多选</label>
-                        <select id="dualLeft" multiple></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="dualRight">右 Y 轴数据，可多选</label>
-                        <select id="dualRight" multiple></select>
-                    </div>
-                </div>
-
-
-                <!-- 拟合图 -->
-                <div class="mode-panel" id="mode-fit">
-                    <h3>散点 + 多项式拟合</h3>
-
-                    <div class="form-group">
-                        <label for="fitX">X 列</label>
-                        <select id="fitX"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="fitY">Y 列</label>
-                        <select id="fitY"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="fitDegree">拟合阶数</label>
-                        <select id="fitDegree">
-                            <option value="1">一次线性拟合</option>
-                            <option value="2">二次拟合</option>
-                            <option value="3">三次拟合</option>
-                            <option value="4">四次拟合</option>
-                            <option value="5">五次拟合</option>
-                        </select>
-                    </div>
-                </div>
-
-
-                <!-- 统计图 -->
-                <div class="mode-panel" id="mode-stat">
-                    <h3>统计图</h3>
-
-                    <div class="form-group">
-                        <label for="statCols">数据列，可多选</label>
-                        <select id="statCols" multiple></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="statType">统计图类型</label>
-                        <select id="statType">
-                            <option value="histogram">直方图</option>
-                            <option value="box">箱线图</option>
-                            <option value="violin">小提琴图</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="bins">直方图分箱数</label>
-                        <input type="number" id="bins" value="30" min="5" max="200">
-                    </div>
-                </div>
-
-
-                <!-- 热力图 -->
-                <div class="mode-panel" id="mode-heatmap">
-                    <h3>热力图</h3>
-
-                    <div class="form-group">
-                        <label for="heatX">X 列</label>
-                        <select id="heatX"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="heatY">Y 列</label>
-                        <select id="heatY"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="heatZ">Z 列</label>
-                        <select id="heatZ"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="gridSize">热图网格密度</label>
-                        <input type="number" id="gridSize" value="45" min="10" max="160">
-                    </div>
-                </div>
-
-
-                <!-- 等高线 -->
-                <div class="mode-panel" id="mode-contour">
-                    <h3>等高线图</h3>
-
-                    <div class="form-group">
-                        <label for="contourX">X 列</label>
-                        <select id="contourX"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="contourY">Y 列</label>
-                        <select id="contourY"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="contourZ">Z 列</label>
-                        <select id="contourZ"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="contourGridSize">等高线网格密度</label>
-                        <input type="number" id="contourGridSize" value="45" min="10" max="160">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="contourLineWidth">等高线线宽</label>
-                        <input type="number" id="contourLineWidth" value="1.2" min="0.2" max="6" step="0.2">
-                    </div>
-                </div>
-
-
-                <!-- 三维图 -->
-                <div class="mode-panel" id="mode-plot3d">
-                    <h3>三维图</h3>
-
-                    <div class="form-group">
-                        <label for="threeX">X 列</label>
-                        <select id="threeX"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="threeY">Y 列</label>
-                        <select id="threeY"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="threeZ">Z 列</label>
-                        <select id="threeZ"></select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="threeType">三维图类型</label>
-                        <select id="threeType">
-                            <option value="scatter3d">三维散点图</option>
-                            <option value="surface">三维曲面图</option>
-                        </select>
-                    </div>
-                </div>
-
-            </section>
-
-
-            <!-- =========================
-                 3. 图像样式
-            ========================== -->
-            <section class="panel-block">
-                <h2>3. 图像样式</h2>
-
-
-                <!-- 标题命名器 -->
-                <div class="form-group title-namer-box">
-                    <label class="section-label">标题命名器</label>
-
+                <div class="group-body" id="groupText">
                     <div class="form-group">
                         <label for="plotTitle">图标题</label>
                         <input type="text" id="plotTitle" value="Scientific Plot">
+                        <p class="hint">支持 &lt;sub&gt; &lt;sup&gt; &lt;i&gt; &lt;b&gt;。</p>
+                    </div>
 
-                        <p class="hint">
-                            图标题支持角标、斜体、加粗。
-                        </p>
+                    <div class="form-group">
+                        <label for="xTitle">X 轴标题</label>
+                        <input type="text" id="xTitle" value="X">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="yTitle">Y 轴标题</label>
+                        <input type="text" id="yTitle" value="Y">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="zTitle">Z / 右轴 / 色标标题</label>
+                        <input type="text" id="zTitle" value="Z">
                     </div>
 
                     <div class="two-col">
                         <div class="form-group">
-                            <label for="xTitle">X 轴标题</label>
-                            <input type="text" id="xTitle" value="X">
+                            <label for="xScale">X 坐标</label>
+                            <select id="xScale">
+                                <option value="linear">线性</option>
+                                <option value="log">对数</option>
+                            </select>
                         </div>
 
                         <div class="form-group">
-                            <label for="yTitle">Y 轴标题</label>
-                            <input type="text" id="yTitle" value="Y">
+                            <label for="yScale">Y 坐标</label>
+                            <select id="yScale">
+                                <option value="linear">线性</option>
+                                <option value="log">对数</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <section class="inspector-block">
+                <button type="button" class="group-head" data-collapse="#groupSeries" aria-expanded="true">
+                    曲线与配色 <span class="group-arrow">收起</span>
+                </button>
+
+                <div class="group-body" id="groupSeries">
+                    <div class="form-group">
+                        <label>曲线命名</label>
+                        <div id="traceNameList" class="trace-name-list">
+                            <div class="trace-name-empty">读取数据后自动生成。</div>
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label for="zTitle">Z 轴 / 右 Y 轴标题</label>
-                        <input type="text" id="zTitle" value="Z / Right Y">
-
-                        <p class="hint">
-                            用于右 Y 轴、Z 轴或色标标题。
-                        </p>
+                        <label for="paletteSelect">色板（一键成组）</label>
+                        <select id="paletteSelect">
+                            <option value="">选择色板…</option>
+                        </select>
+                        <p class="hint">含色盲安全色板；选中后整组替换曲线颜色，仍可逐条微调。</p>
                     </div>
-                </div>
 
-
-                <!-- 曲线命名器 -->
-                <div class="form-group">
-                    <label>曲线命名器</label>
-
-                    <div id="traceNameList" class="trace-name-list">
-                        <div class="trace-name-empty">
-                            读取数据后，将根据当前图形模式自动生成曲线命名框。
+                    <div class="form-group">
+                        <label>曲线颜色</label>
+                        <div id="colorPickerList" class="color-picker-list">
+                            <div class="color-picker-empty">读取数据后自动生成。</div>
                         </div>
-                    </div>
-
-                    <p class="hint">
-                        曲线命名器只负责图例中的曲线名称。读取数据后，有几条曲线就会自动生成几个命名框。
-                    </p>
-                </div>
-
-
-                <div class="two-col">
-                    <div class="form-group">
-                        <label for="xScale">X 坐标</label>
-                        <select id="xScale">
-                            <option value="linear">线性</option>
-                            <option value="log">对数</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="yScale">Y 坐标</label>
-                        <select id="yScale">
-                            <option value="linear">线性</option>
-                            <option value="log">对数</option>
-                        </select>
+                        <input type="hidden" id="customColors" value="#253f5f,#b24a3b,#2f6f4e,#7a4fa3,#c47f1f,#3b7ea1">
                     </div>
                 </div>
+            </section>
 
 
-                <div class="form-group">
-                    <label for="gridStyle">网格样式</label>
+            <section class="inspector-block">
+                <button type="button" class="group-head" data-collapse="#groupLook" aria-expanded="true">
+                    外观 <span class="group-arrow">收起</span>
+                </button>
 
-                    <select id="gridStyle">
-                        <option value="none">无网格</option>
-                        <option value="major">主网格</option>
-                        <option value="majorMinor">主网格 + 次网格</option>
-                        <option value="dash">虚线网格</option>
-                        <option value="paperLight">论文淡网格</option>
-                    </select>
-
-                    <p class="hint">
-                        控制预览图和导出图是否显示网格，以及网格样式。
-                    </p>
-                </div>
-
-
-                <div class="two-col">
-                    <div class="form-group">
-                        <label for="lineWidth">线宽</label>
-                        <input type="number" id="lineWidth" value="2" min="0.2" max="12" step="0.2">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="markerSize">点大小</label>
-                        <input type="number" id="markerSize" value="7" min="1" max="40" step="1">
-                    </div>
-                </div>
-
-
-                <div class="two-col">
-                    <div class="form-group">
-                        <label for="fontSize">字体大小</label>
-                        <input type="number" id="fontSize" value="15" min="8" max="36">
-                    </div>
-
+                <div class="group-body" id="groupLook">
                     <div class="form-group">
                         <label for="theme">主题</label>
                         <select id="theme">
@@ -392,142 +862,87 @@
                             <option value="dark">深色背景</option>
                         </select>
                     </div>
-                </div>
 
+                    <div class="form-group">
+                        <label for="gridStyle">网格</label>
+                        <select id="gridStyle">
+                            <option value="none">无</option>
+                            <option value="major">主网格</option>
+                            <option value="majorMinor">主 + 次网格</option>
+                            <option value="dash">虚线</option>
+                            <option value="paperLight">论文淡网格</option>
+                        </select>
+                    </div>
 
-                <div class="form-group">
-                    <label>曲线颜色 / 色图器</label>
+                    <div class="two-col">
+                        <div class="form-group">
+                            <label for="lineWidth">线宽</label>
+                            <input type="number" id="lineWidth" value="2" min="0.2" max="12" step="0.2">
+                        </div>
 
-                    <div id="colorPickerList" class="color-picker-list">
-                        <div class="color-picker-empty">
-                            读取数据后，将根据曲线数量自动生成颜色选择器。
+                        <div class="form-group">
+                            <label for="markerSize">点大小</label>
+                            <input type="number" id="markerSize" value="7" min="1" max="40" step="1">
                         </div>
                     </div>
 
-                    <input
-                        type="hidden"
-                        id="customColors"
-                        value="#253f5f,#b24a3b,#2f6f4e,#7a4fa3,#c47f1f,#3b7ea1"
-                    >
-                </div>
-
-
-                <div class="two-col">
                     <div class="form-group">
-                        <label for="exportWidth">导出宽度</label>
-                        <input type="number" id="exportWidth" value="1600" min="400" max="5000">
+                        <label for="fontSize">字体大小</label>
+                        <input type="number" id="fontSize" value="15" min="8" max="36">
                     </div>
 
-                    <div class="form-group">
-                        <label for="exportHeight">导出高度</label>
-                        <input type="number" id="exportHeight" value="1100" min="300" max="5000">
+                    <div class="two-col">
+                        <div class="form-group">
+                            <label for="enFont">英文字体</label>
+                            <select id="enFont"></select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="zhFont">中文字体</label>
+                            <select id="zhFont"></select>
+                        </div>
                     </div>
                 </div>
+            </section>
 
 
-                <div class="button-row">
-                    <button type="button" class="btn" id="drawBtn">绘制 / 更新</button>
-                    <button type="button" class="btn ghost" id="downloadPngBtn">PNG</button>
-                    <button type="button" class="btn ghost" id="downloadSvgBtn">SVG</button>
-                    <button type="button" class="btn ghost" id="exportHtmlBtn">HTML</button>
-                    <button type="button" class="btn danger" id="clearBtn">清空</button>
+            <section class="inspector-block">
+                <button type="button" class="group-head" data-collapse="#groupExport" aria-expanded="false">
+                    导出尺寸 <span class="group-arrow">展开</span>
+                </button>
+
+                <div class="group-body collapsed" id="groupExport">
+                    <div class="two-col">
+                        <div class="form-group">
+                            <label for="exportWidth">宽度 px</label>
+                            <input type="number" id="exportWidth" value="2040" min="400" max="6000">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="exportHeight">高度 px</label>
+                            <input type="number" id="exportHeight" value="1500" min="300" max="6000">
+                        </div>
+                    </div>
+                    <p class="hint">300 dpi 下 2040 px ≈ 172 mm，适合双栏。</p>
                 </div>
             </section>
 
         </div>
-
-    </section>
-
-
-    <!-- =========================
-         绘图区
-    ========================== -->
-    <section class="plot-area">
-
-        <div class="plot-card">
-            <div id="plot"></div>
-        </div>
-
-        <div class="preview-card">
-            <h2>数据预览</h2>
-
-            <div class="table-wrap">
-                <table id="previewTable"></table>
-            </div>
-        </div>
-
-
-        <div class="preview-card">
-            <h2>角标输入打法注释</h2>
-
-            <p class="hint">
-                标题命名器和曲线命名器均支持以下写法。
-            </p>
-
-            <table>
-                <thead>
-                    <tr>
-                        <th>想显示的效果</th>
-                        <th>输入方法</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    <tr>
-                        <td>CO₂</td>
-                        <td><code>CO&lt;sub&gt;2&lt;/sub&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>H₂O</td>
-                        <td><code>H&lt;sub&gt;2&lt;/sub&gt;O</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>m²</td>
-                        <td><code>m&lt;sup&gt;2&lt;/sup&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>10⁻³</td>
-                        <td><code>10&lt;sup&gt;-3&lt;/sup&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>xᵢ</td>
-                        <td><code>x&lt;sub&gt;i&lt;/sub&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>E = mc²</td>
-                        <td><code>E = mc&lt;sup&gt;2&lt;/sup&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>斜体 x</td>
-                        <td><code>&lt;i&gt;x&lt;/i&gt;</code></td>
-                    </tr>
-
-                    <tr>
-                        <td>加粗 Title</td>
-                        <td><code>&lt;b&gt;Title&lt;/b&gt;</code></td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <p class="hint">
-                例如 X 轴标题想显示为 Concentration of CO₂，就输入：
-                <br>
-                <code>Concentration of CO&lt;sub&gt;2&lt;/sub&gt;</code>
-            </p>
-        </div>
-
-    </section>
+    </aside>
 
 </main>
 
 
-<script src="app.js?v=202506"></script>
+<!-- ============ 底部状态栏 ============ -->
+<footer class="status-bar">
+    <span id="statusBarMsg">就绪</span>
+    <span class="status-spacer"></span>
+    <span id="statusBarInfo"></span>
+</footer>
+
+
+<script src="core.js?v=20251118c"></script>
+<script src="app.js?v=20251121"></script>
 
 </body>
 </html>
